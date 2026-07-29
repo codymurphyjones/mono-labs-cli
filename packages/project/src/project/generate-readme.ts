@@ -86,7 +86,11 @@ function matchSegment(patternSeg: string, name: string): boolean {
 }
 
 async function expandWorkspacePattern(root: string, pattern: string): Promise<string[]> {
-  const segs = toPosix(pattern).split('/').filter(Boolean)
+  // Drop leading './' segments: workspaces are commonly written as './apps/*',
+  // and a literal '.' segment would never match a directory name.
+  const segs = toPosix(pattern)
+    .split('/')
+    .filter((s) => s && s !== '.')
 
   async function expandFrom(dir: string, segIndex: number): Promise<string[]> {
     // Always resolve dir relative to working directory
@@ -101,7 +105,7 @@ async function expandWorkspacePattern(root: string, pattern: string): Promise<st
 
       const entries = await fs.readdir(absDir, { withFileTypes: true }).catch(() => [])
       for (const e of entries) {
-        if (e.isDirectory()) {
+        if (e.isDirectory() && !SKIP_DIRS.has(e.name)) {
           results.push(...(await expandFrom(path.join(absDir, e.name), segIndex)))
         }
       }
@@ -134,6 +138,7 @@ async function findWorkspaceRoots(
 }
 
 // ----------------- package discovery -----------------
+// Matched by exact directory name, so 'out' does not cover 'cdk.out'.
 const SKIP_DIRS = new Set([
   'node_modules',
   '.git',
@@ -141,37 +146,21 @@ const SKIP_DIRS = new Set([
   'dist',
   'build',
   'out',
+  'cdk.out',
   'coverage',
   '.turbo',
 ])
 
-async function findPackageJsonFilesRecursive(startDir: string): Promise<string[]> {
-  const found: string[] = []
-
-  async function walk(dir: string): Promise<void> {
-    // Always resolve dir relative to working directory
-    const absDir = path.resolve(process.cwd(), dir)
-    const entries = await fs.readdir(absDir, { withFileTypes: true }).catch(() => [])
-    for (const e of entries) {
-      const full = path.join(absDir, e.name)
-      if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) await walk(full)
-      } else if (e.isFile() && e.name === 'package.json') {
-        found.push(full)
-      }
-    }
-  }
-
-  await walk(startDir)
-  return found
-}
-
 async function collectPackagesFromWorkspaceRoots(workspaceRoots: string[]): Promise<PackageInfo[]> {
   const pkgJsonFiles: string[] = []
 
+  // Roots are already fully expanded workspace directories, so each one owns its
+  // package.json directly. Walking deeper would pick up build artifacts (cdk.out
+  // asset bundles, vendored copies) that are not workspaces.
   for (const root of workspaceRoots) {
-    if (await exists(root)) {
-      pkgJsonFiles.push(...(await findPackageJsonFilesRecursive(root)))
+    const pkgJson = path.join(root, 'package.json')
+    if (await exists(pkgJson)) {
+      pkgJsonFiles.push(pkgJson)
     }
   }
 
@@ -319,8 +308,11 @@ async function main(): Promise<void> {
   const pkgMgr = `${(rootPkg.packageManager || 'yarn').split('@')[0]} mono`
 
   const workspaceRoots = await findWorkspaceRoots(REPO_ROOT, workspacePatterns)
-  const fallbackRoots = ['packages', 'apps'].map((p) => path.join(REPO_ROOT, p))
-  const roots = workspaceRoots.length ? workspaceRoots : fallbackRoots
+  // Fallback expands to the package directories themselves, not the containers,
+  // so every root is a real workspace owning its own package.json.
+  const roots = workspaceRoots.length
+    ? workspaceRoots
+    : await findWorkspaceRoots(REPO_ROOT, ['packages/*', 'apps/*'])
 
   const packages = await collectPackagesFromWorkspaceRoots(roots)
 

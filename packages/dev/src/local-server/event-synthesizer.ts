@@ -18,6 +18,8 @@ export function synthesizeApiGatewayEvent(req: Request): APIGatewayProxyEventV2 
 	const { path, queryString } = splitUrl(req.url)
 	const requestId = generateRequestId()
 	const now = Date.now()
+	const cookieHeader = req.headers['cookie']
+	const cookies = cookieHeader ? cookieHeader.split('; ') : undefined
 
 	return {
 		version: '2.0',
@@ -25,6 +27,7 @@ export function synthesizeApiGatewayEvent(req: Request): APIGatewayProxyEventV2 
 		rawPath: path,
 		rawQueryString: queryString,
 		headers,
+		cookies,
 		queryStringParameters: Object.keys(queryParams).length > 0 ? queryParams as Record<string, string> : undefined,
 		requestContext: {
 			accountId: 'local',
