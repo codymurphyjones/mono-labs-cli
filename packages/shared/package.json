@@ -1,6 +1,6 @@
 {
   "name": "@mono-labs/shared",
-  "version": "0.1.284",
+  "version": "0.1.285",
   "type": "commonjs",
   "description": "Shared utilities for mono-labs",
   "main": "dist/index.js",

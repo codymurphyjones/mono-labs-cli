@@ -1,6 +1,6 @@
 {
   "name": "@mono-labs/dev",
-  "version": "0.1.284",
+  "version": "0.1.285",
   "type": "commonjs",
   "description": "Local development server and WebSocket adapter for mono-labs",
   "main": "dist/index.js",
