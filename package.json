@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "mono-labs",
-  "version": "0.1.286",
+  "version": "0.1.287",
   "workspaces": [
     "packages/*"
   ],
