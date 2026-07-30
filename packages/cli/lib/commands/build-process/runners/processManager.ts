@@ -5,18 +5,37 @@ export const bgChildren = new Set<ChildProcess>()
 
 export function registerBackground(child: ChildProcess): void {
   bgChildren.add(child)
+  // Forget the child the moment it is gone. Its pid belongs to the OS again, and Windows
+  // reissues pids aggressively, so a later `taskkill /T /F` on a remembered pid can land on
+  // an unrelated process tree.
+  const forget = (): void => {
+    bgChildren.delete(child)
+  }
+  child.once('exit', forget)
+  child.once('close', forget)
+  child.once('error', forget)
+}
+
+// Only signal a pid while the child is demonstrably still ours.
+function isRunning(child: ChildProcess): boolean {
+  return Boolean(child.pid) && child.exitCode === null && child.signalCode === null
 }
 
 export function killAllBackground(): void {
   for (const child of Array.from(bgChildren)) {
+    bgChildren.delete(child)
+    if (!isRunning(child)) continue
     try {
       if (process.platform === 'win32') {
         spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
           shell: true,
           stdio: 'ignore',
+          windowsHide: true,
         })
-      } else if (child.pid) {
-        process.kill(-child.pid, 'SIGTERM')
+      } else {
+        // Registered children are always spawned `detached`, so they lead their own process
+        // group and the negative-pid form is ours to signal.
+        process.kill(-(child.pid as number), 'SIGTERM')
       }
     } catch {
       // ignore

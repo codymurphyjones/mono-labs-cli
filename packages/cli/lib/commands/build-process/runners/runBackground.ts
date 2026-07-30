@@ -40,7 +40,10 @@ export function runBackground(
 
     if (!attached && !isWin) child.unref()
 
-    registerBackground(child)
+    // Only unattended children need tracking. The attached foreground child is awaited to
+    // completion right below, so there is never anything left of it to clean up — and by the
+    // time `runMonoCommand`'s `finally` fires, its pid is the OS's to reuse.
+    if (!attached) registerBackground(child)
 
     child.once('error', (err) => {
       reject(err)
