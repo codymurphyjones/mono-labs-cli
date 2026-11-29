@@ -215,6 +215,8 @@ All actions except the last run as background processes. The last action runs in
 
 Mono automatically loads `.env` and `.env.local` files from your project root and merges them into `process.env`. Values in `.env.local` take precedence over `.env`, and existing environment variables are not overwritten.
 
+To change which files a command loads, add `envFiles` to its `.mono/*.json` file (for example `"envFiles": [".env"]` for deploys), or set a global default in `.mono/config.json`. See [Env files](./configuration.md#env-files).
+
 ### Token Replacement in Environment Values
 
 Environment values support two forms of token replacement:

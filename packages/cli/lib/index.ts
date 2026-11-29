@@ -1,4 +1,10 @@
-import { loadMergedEnv } from '@mono-labs/project'
+import {
+  loadMergedEnv,
+  getInjectedEnvKeys,
+  getLoadedEnvFiles,
+  ENV_FILES_VAR,
+  INJECTED_KEYS_VAR,
+} from '@mono-labs/project'
 import { writeLog } from '@mono-labs/shared'
 
 import { spawn } from 'node:child_process'
@@ -11,12 +17,13 @@ import './commands/build-process/index'
 import { getMonoConfig } from './commands/loadFromRoot'
 import { executeCommandsIfWorkspaceAction } from './commands/build-process/test'
 
-loadMergedEnv()
+const { config } = getMonoConfig() as any
+
+// Global default from .mono/config.json `envFiles`; falls back to MONOLABS_ENV_FILES, then .env + .env.local
+loadMergedEnv(config.envFiles)
 
 const homeBin = path.join(os.homedir(), 'bin')
 const PATH = [homeBin, process.env.PATH].filter(Boolean).join(path.delimiter)
-
-const { config } = getMonoConfig() as any
 
 const workspacemap = config.workspace?.packageMaps || {}
 const preactions = config.workspace?.preactions || []
@@ -48,7 +55,13 @@ program.on('command:*', (operands: string[]) => {
   const child = spawn('yarn', args, {
     stdio: 'inherit',
     shell: process.platform === 'win32',
-    env: { ...process.env, ...envObj, PATH },
+    env: {
+      ...process.env,
+      ...envObj,
+      PATH,
+      [ENV_FILES_VAR]: getLoadedEnvFiles().join(path.delimiter),
+      [INJECTED_KEYS_VAR]: getInjectedEnvKeys().join(','),
+    },
   })
 
   child.on('exit', (code) => {

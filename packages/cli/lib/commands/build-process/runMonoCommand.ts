@@ -2,8 +2,7 @@ import { runForeground } from './runners/runForeground'
 import { runBackground } from './runners/runBackground'
 import { killAllBackground } from './runners/processManager'
 import { getMonoConfig } from '../loadFromRoot'
-import { parseEnvFile } from './readEnv'
-import path from 'node:path'
+import { buildBaseEnv } from './buildBaseEnv'
 import { mergeData } from './dataLayer'
 import { writeLog } from '@mono-labs/shared'
 
@@ -32,9 +31,8 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
   writeLog('configObject:', JSON.stringify(configObject, null, 2))
   mergeData({ ...options })
 
-  // Usage:
-  const envPath = path.resolve(process.cwd(), '.env')
-  const keymap = parseEnvFile(envPath)
+  // Resolve which env files this command loads (per-command `envFiles` or the defaults)
+  const { baseEnv, keymap, files: envFiles } = buildBaseEnv(configObject, config)
 
   const prodConfig = configObject.environments?.prod ?? {}
   const awsProfile = process.env.CDK_DEPLOY_PROFILE || process.env.AWS_PROFILE || 'default'
@@ -52,9 +50,9 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
   })
   envObjBase.AWS_PROFILE = awsProfile
 
-  const envKeys = Object.keys(process.env).filter((k) => k.startsWith('MONO_'))
+  const envKeys = Object.keys(baseEnv).filter((k) => k.startsWith('MONO_'))
   const envMapList = config.envMap ?? ['FAILURE']
-  const combinedEnv = { ...process.env, ...envObjBase }
+  const combinedEnv = { ...baseEnv, ...envObjBase }
   const envMapVals: Record<string, any> = {}
 
   envKeys.forEach((k) => {
@@ -71,11 +69,12 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
   console.log(`→ Executing mono command: ${configObject.name || 'Unnamed Command'}`)
   console.log(`→ Using AWS profile: ${awsProfile}`)
   console.log(`→ Using environment: ${options.stage ? 'stage' : 'dev'}`)
+  console.log(`→ Env files: ${envFiles.length ? envFiles.join(', ') : '(none)'}`)
   console.log('→ Environment variables:', envObj)
 
   // Run preactions sequentially
   for (const cmd of preactions) {
-    await runForeground(cmd, envObj)
+    await runForeground(cmd, envObj, {}, baseEnv)
   }
 
   if (actions.length === 0) return
@@ -84,11 +83,11 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
   const fg = actions[actions.length - 1]
 
   for (const cmd of bg) {
-    void runBackground(cmd, envObj, 'background')
+    void runBackground(cmd, envObj, 'background', false, baseEnv)
   }
 
   try {
-    await runBackground(fg, envObj, 'foreground', true)
+    await runBackground(fg, envObj, 'foreground', true, baseEnv)
   } finally {
     killAllBackground()
   }

@@ -12,9 +12,10 @@ const TOKEN_RX = /\{out:(?<field>[^\s}]+)\s+(?<value>[^\s}]+)\}/g;
 export function runForeground(
 	cmd: string,
 	envObj: NodeJS.ProcessEnv = {},
-	_options: Record<string, unknown> = {}
+	_options: Record<string, unknown> = {},
+	baseEnv: NodeJS.ProcessEnv = process.env
 ): Promise<string> {
-	const filteredEnv = filterUnwantedEnvVars(process.env);
+	const filteredEnv = filterUnwantedEnvVars(baseEnv);
 	const newEnv: NodeJS.ProcessEnv = { ...filteredEnv, ...envObj };
 	const newCmd = replaceTokens(cmd, newEnv) as string;
 

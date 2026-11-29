@@ -29,6 +29,8 @@ type MonoFileDefinition = {
     }
   >
   environments?: Record<string, Record<string, unknown>>
+  /** Env files to load for this command, in order (later wins). Defaults to config.json envFiles, then [.env, .env.local]. */
+  envFiles?: string[]
   preactions?: string[]
   actions?: string[]
 }

@@ -1,4 +1,5 @@
 {
+  "envFiles": [".env"],
   "actions": ["yarn workspace infra deploy -c owner=${arg} -c region=${region}"],
   "argument": {
     "type": "string",

@@ -33,6 +33,7 @@ Holds global / workspace-level settings.
 | ----------------------- | ------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `workspace.packageMaps` | object        | optional | Maps shorthand names to Yarn workspace package names. Example: `{ "web": "next-app" }`. Used by higher-level scripts (future expansion). |
 | `workspace.preactions`  | array<string> | optional | Commands to run BEFORE ANY other command's own preactions. Useful for global setup like copying `.env` files. Tokens are supported.      |
+| `envFiles`              | array<string> | optional | Default env files loaded for every command and for the `mono <workspace> ...` fallback. Defaults to `[".env", ".env.local"]`. See [Env files](#env-files). |
 
 Example:
 
@@ -73,6 +74,7 @@ Any `.json` file other than `config.json` becomes a command: `<name>.json` ->
 | `argument`     | object        | optional    | Defines a single positional argument. Stored in data layer as `arg`.                                                                               |
 | `options`      | object        | optional    | Maps option name to metadata (type, description, default, shortcut, enumerations).                                                                 |
 | `environments` | object        | optional    | Two nested objects: `dev` and/or `stage`; each key/value pair becomes an env var with token substitution.                                          |
+| `envFiles`     | array<string> | optional    | Env files this command loads, in order (later wins). Overrides `config.json` `envFiles`. See [Env files](#env-files).                              |
 
 ### `argument` Object
 
@@ -124,6 +126,48 @@ Selection logic:
 - If user passes `--stage`, use `stage`; else use `dev`.
 - Adds `AWS_PROFILE` internally from
   `process.env.CDK_DEPLOY_PROFILE || 'default'`.
+
+### Env files
+
+By default every command loads `.env` then `.env.local` from the project root
+(`.env.local` wins). A command can pick its own list with `envFiles`:
+
+```jsonc
+// deploy.json: ignore developer overrides in .env.local
+{ "envFiles": [".env"], "actions": ["yarn workspace infra deploy"] }
+
+// a file unique to this command
+{ "envFiles": [".env", ".env.seed-demo"] }
+
+// tokens are supported: `mono deploy staging` loads .env.staging
+{ "envFiles": [".env", ".env.${arg}"] }
+
+// load no env files at all
+{ "envFiles": [] }
+```
+
+Rules:
+
+- Resolution order: the command's `envFiles` → `config.json` `envFiles` →
+  `[".env", ".env.local"]`.
+- Paths are relative to the project root. Files load in order and later files
+  override earlier ones.
+- Real shell variables always win over file values. The `environments` block is
+  applied on top of everything.
+- A missing `.env` or `.env.local` is skipped silently. Any other listed file
+  that is missing fails the command with an `Env file not found` error.
+- `$KEY` references in `environments` resolve against the same file set.
+- When a command sets `envFiles`, keys that came only from the startup files
+  (e.g. `.env.local`) are removed from the child environment.
+
+Every child process receives:
+
+- `MONOLABS_ENV_FILES`: the resolved absolute file paths, separated by the
+  platform path delimiter. `loadMergedEnv()` from `@mono-labs/project` honors
+  it, so a child that loads env files itself (e.g. a CDK stack) loads the same
+  set.
+- `MONOLABS_INJECTED_KEYS`: comma-separated keys that came from env files rather
+  than the shell. Use it to filter file-sourced values in your own scripts.
 
 ### Tokens & Data Layer
 
@@ -241,6 +285,7 @@ schema validation? Integrate a library (e.g. `ajv`) in a future update.
 | Add a new command               | Create `name.json` with `actions` array.                                                                                |
 | Share setup across all commands | Put commands in `config.json` under `workspace.preactions`. (Feature placeholder: ensure integration if not wired yet.) |
 | Use a token in env              | Reference `${tokenName}` in `environments` block.                                                                       |
+| Skip `.env.local` for a command | Add `"envFiles": [".env"]` to that command file.                                                                         |
 | Define a default option value   | Add `default` inside that option entry.                                                                                 |
 | Emit dynamic token              | Print `{out:key value}` inside a preaction script.                                                                      |
 

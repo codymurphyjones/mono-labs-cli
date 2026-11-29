@@ -164,5 +164,16 @@ export function loadAppConfig<TCustom = unknown, TType extends string = 'app'>(
 
 export const loadProjectConfig = loadAppConfig
 
-export { loadMergedEnv } from './merge-env'
+export {
+  loadMergedEnv,
+  readEnvFiles,
+  resolveEnvFiles,
+  envFilesFromEnv,
+  getInjectedEnvKeys,
+  getLoadedEnvFiles,
+  DEFAULT_ENV_FILES,
+  ENV_FILES_VAR,
+  INJECTED_KEYS_VAR,
+} from './merge-env'
+export type { ResolvedEnvFile } from './merge-env'
 export { filterEnvByPrefixes, filterEnvByConfig } from './filter-env'

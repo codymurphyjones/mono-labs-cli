@@ -17,4 +17,19 @@ export type {
   MonoConfig,
 } from './loadFromRoot'
 
-export { loadAppConfig, loadProjectConfig, loadMergedEnv, filterEnvByPrefixes, filterEnvByConfig } from './project/index'
+export {
+  loadAppConfig,
+  loadProjectConfig,
+  loadMergedEnv,
+  readEnvFiles,
+  resolveEnvFiles,
+  envFilesFromEnv,
+  getInjectedEnvKeys,
+  getLoadedEnvFiles,
+  DEFAULT_ENV_FILES,
+  ENV_FILES_VAR,
+  INJECTED_KEYS_VAR,
+  filterEnvByPrefixes,
+  filterEnvByConfig,
+} from './project/index'
+export type { ResolvedEnvFile } from './project/index'

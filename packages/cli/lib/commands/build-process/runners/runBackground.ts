@@ -16,7 +16,8 @@ export function runBackground(
   cmd: string,
   envObj: Record<string, unknown> = {},
   logName = 'background',
-  attached = false
+  attached = false,
+  baseEnv: NodeJS.ProcessEnv = process.env
 ): Promise<void> {
   const isWin = process.platform === 'win32'
 
@@ -33,7 +34,7 @@ export function runBackground(
     const child = spawn(outCmd, {
       shell: true,
       stdio: attached ? 'inherit' : 'ignore',
-      env: { ...process.env, ...(expandedEnv as any) },
+      env: { ...baseEnv, ...(expandedEnv as any) },
       detached: !attached && !isWin,
       windowsHide: !attached && isWin,
     })
