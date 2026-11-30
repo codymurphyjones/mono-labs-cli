@@ -1,7 +1,8 @@
-import { spawn } from 'child_process'
+import { spawn, type ChildProcess } from 'child_process'
 import { replaceTokens } from '../dataLayer'
 import { registerBackground } from './processManager'
 import { writeLog } from '@mono-labs/shared'
+import { childFailure } from './errors'
 
 function createdExpandedEnv(envObj: Record<string, unknown>): Record<string, unknown> {
   const expandedEnv: Record<string, unknown> = {}
@@ -17,7 +18,8 @@ export function runBackground(
   envObj: Record<string, unknown> = {},
   logName = 'background',
   attached = false,
-  baseEnv: NodeJS.ProcessEnv = process.env
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  onSpawn?: (child: ChildProcess) => void
 ): Promise<void> {
   const isWin = process.platform === 'win32'
 
@@ -45,15 +47,15 @@ export function runBackground(
     // completion right below, so there is never anything left of it to clean up — and by the
     // time `runMonoCommand`'s `finally` fires, its pid is the OS's to reuse.
     if (!attached) registerBackground(child)
+    onSpawn?.(child)
 
     child.once('error', (err) => {
       reject(err)
     })
 
     child.once('exit', (code, signal) => {
-      if (signal) return reject(new Error(`${cmd} exited via signal ${signal}`))
-      if (code === 0) return resolve()
-      reject(new Error(`${cmd} exited with code ${code}`))
+      if (code === 0 && !signal) return resolve()
+      reject(childFailure(outCmd, code, signal))
     })
   })
 }

@@ -26,7 +26,7 @@ export function pruneRepo() {
     const branchesToDelete = localBranches.filter((branch) => !remoteBranches.includes(branch))
     if (branchesToDelete.length === 0) {
       log('No local branches to delete.')
-      process.exit(0)
+      return
     }
 
     // Delete untracked local branches
@@ -39,6 +39,7 @@ export function pruneRepo() {
       } catch (caught: unknown) {
         const error = caught as { message?: string }
         err(`Failed to delete branch ${branch}:`, error.message ?? String(caught))
+        process.exitCode = 1
       }
     })
 
@@ -46,5 +47,6 @@ export function pruneRepo() {
   } catch (caught: unknown) {
     const error = caught as { message?: string }
     err('An error occurred:', error.message ?? String(caught))
+    process.exitCode = 1
   }
 }

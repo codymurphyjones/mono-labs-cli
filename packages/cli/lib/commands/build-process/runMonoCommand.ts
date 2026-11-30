@@ -1,6 +1,7 @@
 import { runForeground } from './runners/runForeground'
 import { runBackground } from './runners/runBackground'
-import { killAllBackground } from './runners/processManager'
+import { killAllBackground, killTree } from './runners/processManager'
+import type { ChildProcess } from 'node:child_process'
 import { getMonoConfig } from '../loadFromRoot'
 import { buildBaseEnv } from './buildBaseEnv'
 import { mergeData } from './dataLayer'
@@ -82,13 +83,35 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
   const bg = actions.slice(0, -1)
   const fg = actions[actions.length - 1]
 
+  // A background action that fails while the foreground is still running fails the whole
+  // command: the foreground is stopped and mono exits with the background's code. Once the
+  // foreground is done, background exits are caused by our own cleanup kill and are ignored.
+  let stopping = false
+  let fgChild: ChildProcess | undefined
+  let failBackground: (err: unknown) => void = () => {}
+  const backgroundFailed = new Promise<never>((_, reject) => {
+    failBackground = reject
+  })
+  backgroundFailed.catch(() => {}) // only observed through the race below
+
   for (const cmd of bg) {
-    void runBackground(cmd, envObj, 'background', false, baseEnv)
+    runBackground(cmd, envObj, 'background', false, baseEnv).catch((err) => {
+      if (stopping) return
+      console.error(`✖ Background action failed: ${(err as Error)?.message ?? err}`)
+      failBackground(err)
+    })
   }
 
   try {
-    await runBackground(fg, envObj, 'foreground', true, baseEnv)
+    await Promise.race([
+      runBackground(fg, envObj, 'foreground', true, baseEnv, (child) => {
+        fgChild = child
+      }),
+      backgroundFailed,
+    ])
   } finally {
+    stopping = true
+    if (fgChild) killTree(fgChild)
     killAllBackground()
   }
 }

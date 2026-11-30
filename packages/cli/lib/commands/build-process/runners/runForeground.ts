@@ -1,6 +1,7 @@
 import { spawn } from 'child_process';
 import { replaceTokens, setData } from '../dataLayer';
 import { filterUnwantedEnvVars } from '../../../filterUnwantedEnvVars';
+import { childFailure } from './errors';
 
 // Regex to capture tokens like: {out:field value}
 const TOKEN_RX = /\{out:(?<field>[^\s}]+)\s+(?<value>[^\s}]+)\}/g;
@@ -52,12 +53,8 @@ export function runForeground(
 				}
 			}
 
-			if (signal)
-				return reject(new Error(`${cmd} exited via signal ${signal}`));
-			if (code === 0) return resolve(lastLine);
-			reject(
-				new Error(`${cmd} exited with code ${code}. Last line: ${lastLine}`)
-			);
+			if (code === 0 && !signal) return resolve(lastLine);
+			reject(childFailure(newCmd, code, signal, `. Last line: ${lastLine}`));
 		});
 	});
 }

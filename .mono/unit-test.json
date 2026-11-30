@@ -1,0 +1,40 @@
+{
+  "description": "Runs a fake process through every mono phase so exit-code handling can be tested. See packages/cli/test/fixtures/fake-process.js",
+  "options": {
+    "fail": {
+      "type": "boolean",
+      "description": "Shorthand for --failAt action"
+    },
+    "failAt": {
+      "type": "string",
+      "description": "Phase that should fail",
+      "options": ["none", "preaction", "background", "action"],
+      "default": "none"
+    },
+    "code": {
+      "type": "string",
+      "description": "Exit code the failing phase uses (default 1)"
+    },
+    "message": {
+      "type": "string",
+      "description": "Error text the failing phase writes to stderr"
+    },
+    "mode": {
+      "type": "string",
+      "description": "How the failing phase dies",
+      "options": ["exit", "throw", "signal"],
+      "default": "exit"
+    },
+    "duration": {
+      "type": "string",
+      "description": "Milliseconds the foreground action runs before finishing"
+    }
+  },
+  "preactions": [
+    "node packages/cli/test/fixtures/fake-process.js --role preaction --fail-at \"${failAt}\" --fail \"${fail}\" --code \"${code}\" --message \"${message}\" --mode \"${mode}\""
+  ],
+  "actions": [
+    "node packages/cli/test/fixtures/fake-process.js --role background --fail-at \"${failAt}\" --fail \"${fail}\" --code \"${code}\" --message \"${message}\" --mode \"${mode}\"",
+    "node packages/cli/test/fixtures/fake-process.js --role action --fail-at \"${failAt}\" --fail \"${fail}\" --code \"${code}\" --message \"${message}\" --mode \"${mode}\" --duration \"${duration}\""
+  ]
+}

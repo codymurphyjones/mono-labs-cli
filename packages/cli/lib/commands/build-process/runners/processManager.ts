@@ -21,25 +21,34 @@ function isRunning(child: ChildProcess): boolean {
   return Boolean(child.pid) && child.exitCode === null && child.signalCode === null
 }
 
+/**
+ * Kill a child and everything it started, if it is still running.
+ * `detached` children lead their own process group on POSIX, so the whole group is signalled.
+ */
+export function killTree(child: ChildProcess, detached = false): void {
+  if (!isRunning(child)) return
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+        shell: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+    } else if (detached) {
+      process.kill(-(child.pid as number), 'SIGTERM')
+    } else {
+      child.kill('SIGTERM')
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function killAllBackground(): void {
   for (const child of Array.from(bgChildren)) {
     bgChildren.delete(child)
-    if (!isRunning(child)) continue
-    try {
-      if (process.platform === 'win32') {
-        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
-          shell: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        })
-      } else {
-        // Registered children are always spawned `detached`, so they lead their own process
-        // group and the negative-pid form is ours to signal.
-        process.kill(-(child.pid as number), 'SIGTERM')
-      }
-    } catch {
-      // ignore
-    }
+    // Registered children are always spawned `detached`.
+    killTree(child, true)
   }
   bgChildren.clear()
 }

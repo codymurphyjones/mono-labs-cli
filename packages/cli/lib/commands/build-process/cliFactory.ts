@@ -183,33 +183,32 @@ export function buildCommands(files: Record<string, MonoFileDefinition>): void {
           }
         })
 
-        try {
-          const optionVals: Record<string, any> = {
-            ...envDefaults,
-            ...(cmd.opts ? (cmd.opts() as Record<string, unknown>) : (cmd as any)),
-          }
-
-          Object.keys(optionVals).forEach((k) => {
-            optionVals[k] = verifyOptionValue(k, optionVals[k], optionsData as any)
-          })
-          optionVals['prod'] = optionVals[config.prodFlag] || false
-
-          const defaultLookups = buildDefaultLookup(configObject as any)
-
-          const argVal = arg || configObject.argument?.default
-
-          const args = { ...defaultLookups, arg: argVal }
-
-          mergeData({ ...optionVals, ...args } as any)
-          configObject.name = configObject.name || commandName
-          await runMonoCommand(configObject as any, optionVals)
-        } catch (err: any) {
-          console.error('Error executing mono command:', err?.message)
+        // Errors are deliberately not caught here: they must reach the top-level handler in
+        // lib/index.ts, which prints them and sets a non-zero exit code.
+        const optionVals: Record<string, any> = {
+          ...envDefaults,
+          ...(cmd.opts ? (cmd.opts() as Record<string, unknown>) : (cmd as any)),
         }
+
+        Object.keys(optionVals).forEach((k) => {
+          optionVals[k] = verifyOptionValue(k, optionVals[k], optionsData as any)
+        })
+        optionVals['prod'] = optionVals[config.prodFlag] || false
+
+        const defaultLookups = buildDefaultLookup(configObject as any)
+
+        const argVal = arg || configObject.argument?.default
+
+        const args = { ...defaultLookups, arg: argVal }
+
+        mergeData({ ...optionVals, ...args } as any)
+        configObject.name = configObject.name || commandName
+        await runMonoCommand(configObject as any, optionVals)
       })
     })
   } catch (err: any) {
-    console.error('Error executing mono command:', err?.message)
+    // A broken .mono definition must fail the run, not leave a partially registered CLI.
+    throw new Error(`Failed to register mono commands: ${err?.message ?? err}`)
   }
 }
 

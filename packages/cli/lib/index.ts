@@ -15,6 +15,7 @@ import { program } from './app'
 import './commands/prune/index'
 import './commands/build-process/index'
 import { getMonoConfig } from './commands/loadFromRoot'
+import { exitCodeFromChild, exitCodeOf } from './commands/build-process/runners/errors'
 import { executeCommandsIfWorkspaceAction } from './commands/build-process/test'
 
 const { config } = getMonoConfig() as any
@@ -64,10 +65,20 @@ program.on('command:*', (operands: string[]) => {
     },
   })
 
-  child.on('exit', (code) => {
+  child.on('error', (err) => {
+    console.error(`✖ mono: failed to start yarn: ${err.message}`)
+    process.exitCode = 1
+  })
+
+  child.on('exit', (code, signal) => {
     writeLog('Child process exited with code:', code)
-    process.exitCode = code ?? 1
+    process.exitCode = exitCodeFromChild(code, signal)
   })
 })
 
-program.parse()
+// The single place where a mono failure becomes an exit code. Command actions are async, so
+// parseAsync is required: with parse() a rejected action is dropped and mono exits 0.
+program.parseAsync().catch((err: unknown) => {
+  console.error(`✖ mono: ${(err as Error)?.message ?? err}`)
+  process.exitCode = exitCodeOf(err)
+})
