@@ -57,7 +57,7 @@ import {
 import { loadMergedEnv } from "@mono-labs/project";
 ```
 
-- **`loadMergedEnv(files?)`** -- Loads env files from the project root, merges them (later files take precedence), and injects into `process.env` without overwriting existing variables. The file list is `files` if given, else `MONOLABS_ENV_FILES` (set by `mono` for its child processes), else `.env` + `.env.local`. A missing `.env`/`.env.local` is skipped; any other missing file throws.
+- **`loadMergedEnv(files?)`** -- Loads env files from the project root, merges them (later files take precedence), and injects into `process.env` without overwriting existing variables. The file list is `files` if given, else `MONOLABS_ENV_FILES` (set by `mono` for its child processes), else `.env` + `.env.local`. A missing `.env`/`.env.local` is skipped; any other missing file throws. Values injected earlier (by a previous call, or by a parent `mono` per `MONOLABS_INJECTED_KEYS`) are replaced rather than treated as shell variables, and afterwards `MONOLABS_ENV_FILES`/`MONOLABS_INJECTED_KEYS` in `process.env` describe this load.
 - **`readEnvFiles(files?)`** -- Same merge as above but returns the values without touching `process.env`.
 - **`getInjectedEnvKeys()`** / **`getLoadedEnvFiles()`** -- Keys injected and files considered by the last `loadMergedEnv()` call.
 

@@ -1,5 +1,6 @@
 import {
   loadMergedEnv,
+  envFilesFromEnv,
   getInjectedEnvKeys,
   getLoadedEnvFiles,
   ENV_FILES_VAR,
@@ -20,8 +21,9 @@ import { executeCommandsIfWorkspaceAction } from './commands/build-process/test'
 
 const { config } = getMonoConfig() as any
 
-// Global default from .mono/config.json `envFiles`; falls back to MONOLABS_ENV_FILES, then .env + .env.local
-loadMergedEnv(config.envFiles)
+// MONOLABS_ENV_FILES (the selection of a parent mono command) wins, then .mono/config.json
+// `envFiles`, then .env + .env.local
+loadMergedEnv(envFilesFromEnv() ?? config.envFiles)
 
 const homeBin = path.join(os.homedir(), 'bin')
 const PATH = [homeBin, process.env.PATH].filter(Boolean).join(path.delimiter)
@@ -50,19 +52,22 @@ program.on('command:*', (operands: string[]) => {
 
   const args = ['workspace', workspace, ...rest]
 
+  // Every child (workspace preactions and the yarn fallback) gets the full env, injected values included
+  const childEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...envObj,
+    PATH,
+    [ENV_FILES_VAR]: getLoadedEnvFiles().join(path.delimiter),
+    [INJECTED_KEYS_VAR]: getInjectedEnvKeys().join(','),
+  }
+
   console.error(`Unknown command. Falling back2 to: yarn ${args.join(' ')}`)
-  executeCommandsIfWorkspaceAction(args, preactions, envObj)
+  executeCommandsIfWorkspaceAction(args, preactions, childEnv)
 
   const child = spawn('yarn', args, {
     stdio: 'inherit',
     shell: process.platform === 'win32',
-    env: {
-      ...process.env,
-      ...envObj,
-      PATH,
-      [ENV_FILES_VAR]: getLoadedEnvFiles().join(path.delimiter),
-      [INJECTED_KEYS_VAR]: getInjectedEnvKeys().join(','),
-    },
+    env: childEnv,
   })
 
   child.on('error', (err) => {

@@ -170,10 +170,12 @@ export {
   resolveEnvFiles,
   envFilesFromEnv,
   getInjectedEnvKeys,
+  injectedKeysFromEnv,
   getLoadedEnvFiles,
   DEFAULT_ENV_FILES,
   ENV_FILES_VAR,
   INJECTED_KEYS_VAR,
+  ENV_FILES_LOCKED_VAR,
 } from './merge-env'
 export type { ResolvedEnvFile } from './merge-env'
 export { filterEnvByPrefixes, filterEnvByConfig } from './filter-env'

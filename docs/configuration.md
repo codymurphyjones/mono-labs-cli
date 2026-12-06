@@ -124,8 +124,12 @@ Structure:
 Selection logic:
 
 - If user passes `--stage`, use `stage`; else use `dev`.
-- Adds `AWS_PROFILE` internally from
-  `process.env.CDK_DEPLOY_PROFILE || 'default'`.
+- Sets `AWS_PROFILE` for the command from the first of these that has a value:
+  1. the selected `environments` block (`CDK_DEPLOY_PROFILE`, then
+     `AWS_PROFILE`; `$KEY` refs allowed),
+  2. real shell variables (same order),
+  3. the command's env files (same order),
+  4. `'default'`.
 
 ### Env files
 
@@ -148,7 +152,8 @@ By default every command loads `.env` then `.env.local` from the project root
 
 Rules:
 
-- Resolution order: the command's `envFiles` → `config.json` `envFiles` →
+- Resolution order: the command's `envFiles` → `MONOLABS_ENV_FILES` (the
+  selection of a parent `mono` command) → `config.json` `envFiles` →
   `[".env", ".env.local"]`.
 - Paths are relative to the project root. Files load in order and later files
   override earlier ones.
@@ -159,6 +164,10 @@ Rules:
 - `$KEY` references in `environments` resolve against the same file set.
 - When a command sets `envFiles`, keys that came only from the startup files
   (e.g. `.env.local`) are removed from the child environment.
+- A command's `envFiles` also applies to every `mono` command it launches,
+  at any depth. A nested command's own `envFiles` is ignored (the log says
+  `this command's envFiles ignored`). If the parent has no `envFiles`, the
+  nested command's `envFiles` applies as usual.
 
 Every child process receives:
 
@@ -168,6 +177,16 @@ Every child process receives:
   set.
 - `MONOLABS_INJECTED_KEYS`: comma-separated keys that came from env files rather
   than the shell. Use it to filter file-sourced values in your own scripts.
+  `AWS_PROFILE` is listed when mono took it from env files or fell back to
+  `default`.
+- `MONOLABS_ENV_FILES_LOCKED=1`: set when the files came from a command's
+  `envFiles`; nested `mono` commands then keep `MONOLABS_ENV_FILES`.
+
+A nested `mono` (or any `loadMergedEnv()` call) reads these two variables to
+tell values injected by a parent from real shell variables: inherited injected
+values are dropped and replaced by the files it selects. A listed key whose
+value no longer matches the parent's files (e.g. `DB_HOST=x mono inner` in an
+action) counts as a real variable and is kept.
 
 ### Tokens & Data Layer
 

@@ -11,6 +11,12 @@ export const ENV_FILES_VAR = 'MONOLABS_ENV_FILES';
 /** Env var carrying the comma-separated list of keys mono injected from env files. */
 export const INJECTED_KEYS_VAR = 'MONOLABS_INJECTED_KEYS';
 
+/**
+ * Set to "1" by a mono command that picked its env files with `envFiles`. Nested mono commands
+ * then keep MONOLABS_ENV_FILES and ignore their own `envFiles`.
+ */
+export const ENV_FILES_LOCKED_VAR = 'MONOLABS_ENV_FILES_LOCKED';
+
 export type ResolvedEnvFile = { path: string; optional: boolean };
 
 /**
@@ -60,6 +66,43 @@ export function envFilesFromEnv(
 let injectedKeys: string[] = [];
 let loadedFiles: string[] = [];
 
+/** Parse the MONOLABS_INJECTED_KEYS value into a key list. */
+function parseKeyList(raw: string | undefined): string[] {
+	return (raw ?? '')
+		.split(',')
+		.map((k) => k.trim())
+		.filter(Boolean);
+}
+
+/** Like readEnvFiles, but skips files that are missing or unreadable instead of throwing. */
+function readEnvFilesLenient(files: string[]): Record<string, string> {
+	const merged: Record<string, string> = {};
+	for (const file of files) {
+		try {
+			Object.assign(merged, dotenv.parse(fs.readFileSync(file)));
+		} catch {
+			// provenance check only: an unreadable file just can't confirm its values
+		}
+	}
+	return merged;
+}
+
+/**
+ * Keys in `env` that were injected from env files (by an earlier load in this process or by a
+ * parent mono process), as opposed to real shell variables.
+ *
+ * Provenance travels in MONOLABS_INJECTED_KEYS, together with MONOLABS_ENV_FILES naming the
+ * files the values came from. A listed key whose current value no longer matches those files
+ * was overridden after injection (e.g. `DB_HOST=x mono ...` in a parent's action), so it
+ * counts as a real variable again.
+ */
+export function injectedKeysFromEnv(env: NodeJS.ProcessEnv = process.env): string[] {
+	const listed = parseKeyList(env[INJECTED_KEYS_VAR]).filter((k) => env[k] !== undefined);
+	if (listed.length === 0) return [];
+	const sourceValues = readEnvFilesLenient(envFilesFromEnv(env) ?? []);
+	return listed.filter((k) => !(k in sourceValues) || sourceValues[k] === env[k]);
+}
+
 /** Keys the last loadMergedEnv() call injected into process.env (i.e. not real shell vars). */
 export function getInjectedEnvKeys(): string[] {
 	return [...injectedKeys];
@@ -71,12 +114,19 @@ export function getLoadedEnvFiles(): string[] {
 }
 
 /**
- * Load env files into process.env without overwriting existing (real) variables.
+ * Load env files into process.env without overwriting real variables.
  * File list: `files` arg → MONOLABS_ENV_FILES (set by a parent mono process) → .env + .env.local.
+ *
+ * Values injected earlier (by a previous call or a parent mono process, per
+ * MONOLABS_INJECTED_KEYS) are not real variables: they are removed first, so the selected files
+ * replace them. Afterwards MONOLABS_ENV_FILES and MONOLABS_INJECTED_KEYS in process.env describe
+ * this load, so later loads and child processes keep the provenance.
  */
 export function loadMergedEnv(files?: string[]): NodeJS.ProcessEnv {
 	const list = files ?? envFilesFromEnv() ?? DEFAULT_ENV_FILES;
-	const merged = readEnvFiles(list);
+	const merged = readEnvFiles(list); // may throw: do it before touching process.env
+
+	for (const key of injectedKeysFromEnv(process.env)) delete process.env[key];
 
 	loadedFiles = resolveEnvFiles(list).map((f) => f.path);
 	injectedKeys = [];
@@ -87,5 +137,8 @@ export function loadMergedEnv(files?: string[]): NodeJS.ProcessEnv {
 			injectedKeys.push(key);
 		}
 	}
+
+	process.env[ENV_FILES_VAR] = loadedFiles.join(path.delimiter);
+	process.env[INJECTED_KEYS_VAR] = injectedKeys.join(',');
 	return process.env;
 }

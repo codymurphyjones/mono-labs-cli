@@ -6,6 +6,7 @@ import { getMonoConfig } from '../loadFromRoot'
 import { buildBaseEnv } from './buildBaseEnv'
 import { mergeData } from './dataLayer'
 import { writeLog } from '@mono-labs/shared'
+import { INJECTED_KEYS_VAR } from '@mono-labs/project'
 
 export function getAllowAllKeys(cfg: any): string[] {
   const decls = cfg.options ?? {}
@@ -17,6 +18,58 @@ export function getAllowAllKeys(cfg: any): string[] {
         (v as any).options.length > 0
     )
     .map(([k]) => k)
+}
+
+const PROFILE_KEYS = ['CDK_DEPLOY_PROFILE', 'AWS_PROFILE'] as const
+
+/**
+ * AWS profile for a command. Highest priority first:
+ *  1. the command's `environments` block (direct config, `$KEY` refs already resolved)
+ *  2. real shell variables
+ *  3. values from the command's env files
+ * Within each source CDK_DEPLOY_PROFILE wins over AWS_PROFILE.
+ */
+export function resolveAwsProfile(
+  envConfig: Record<string, any>,
+  baseEnv: NodeJS.ProcessEnv
+): string {
+  return resolveAwsProfileWithSource(envConfig, baseEnv).profile
+}
+
+export type AwsProfileSource = 'config' | 'shell' | 'files' | 'default'
+
+export function resolveAwsProfileWithSource(
+  envConfig: Record<string, any>,
+  baseEnv: NodeJS.ProcessEnv
+): { profile: string; source: AwsProfileSource } {
+  const injected = new Set((baseEnv[INJECTED_KEYS_VAR] ?? '').split(',').filter(Boolean))
+  const fromConfig = (k: string) => envConfig[k]
+  const fromShell = (k: string) => (injected.has(k) ? undefined : baseEnv[k])
+  const fromFiles = (k: string) => (injected.has(k) ? baseEnv[k] : undefined)
+
+  const sources: [AwsProfileSource, (k: string) => unknown][] = [
+    ['config', fromConfig],
+    ['shell', fromShell],
+    ['files', fromFiles],
+  ]
+  for (const [source, read] of sources) {
+    for (const key of PROFILE_KEYS) {
+      const value = read(key)
+      if (typeof value === 'string' && value.trim()) return { profile: value, source }
+    }
+  }
+  return { profile: 'default', source: 'default' }
+}
+
+/**
+ * Record in baseEnv whether the AWS_PROFILE mono hands to children is injected. A profile from
+ * env files or the 'default' fallback is injected, so a nested mono command may replace it; one
+ * from the shell or the environments block is explicit and is kept like a shell variable.
+ */
+function markAwsProfileProvenance(baseEnv: NodeJS.ProcessEnv, source: AwsProfileSource): void {
+  const keys = (baseEnv[INJECTED_KEYS_VAR] ?? '').split(',').filter((k) => k && k !== 'AWS_PROFILE')
+  if (source === 'files' || source === 'default') keys.push('AWS_PROFILE')
+  baseEnv[INJECTED_KEYS_VAR] = keys.join(',')
 }
 
 /**
@@ -33,10 +86,9 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
   mergeData({ ...options })
 
   // Resolve which env files this command loads (per-command `envFiles` or the defaults)
-  const { baseEnv, keymap, files: envFiles } = buildBaseEnv(configObject, config)
+  const { baseEnv, keymap, files: envFiles, inheritedFromParent } = buildBaseEnv(configObject, config)
 
   const prodConfig = configObject.environments?.prod ?? {}
-  const awsProfile = process.env.CDK_DEPLOY_PROFILE || process.env.AWS_PROFILE || 'default'
   const envObjBase: Record<string, any> = options.prod ? { ...prodConfig } : { ...devConfig }
 
   Object.keys(envObjBase).forEach((k) => {
@@ -49,7 +101,12 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
       envObjBase[k] = (keymap as any)[refKey] || ''
     }
   })
+  const { profile: awsProfile, source: awsProfileSource } = resolveAwsProfileWithSource(
+    envObjBase,
+    baseEnv
+  )
   envObjBase.AWS_PROFILE = awsProfile
+  markAwsProfileProvenance(baseEnv, awsProfileSource)
 
   const envKeys = Object.keys(baseEnv).filter((k) => k.startsWith('MONO_'))
   const envMapList = config.envMap ?? ['FAILURE']
@@ -70,7 +127,10 @@ export async function runMonoCommand(configObject: any, options: any = {}): Prom
   console.log(`→ Executing mono command: ${configObject.name || 'Unnamed Command'}`)
   console.log(`→ Using AWS profile: ${awsProfile}`)
   console.log(`→ Using environment: ${options.stage ? 'stage' : 'dev'}`)
-  console.log(`→ Env files: ${envFiles.length ? envFiles.join(', ') : '(none)'}`)
+  console.log(
+    `→ Env files: ${envFiles.length ? envFiles.join(', ') : '(none)'}` +
+      (inheritedFromParent ? " (from parent mono command; this command's envFiles ignored)" : '')
+  )
   console.log('→ Environment variables:', envObj)
 
   // Run preactions sequentially

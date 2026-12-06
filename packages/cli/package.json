@@ -27,7 +27,7 @@
     "build": "tsc",
     "start": "node bin/mono.js",
     "dev": "node bin/mono.js",
-    "test": "tsc && node --test test/exit-codes.test.js",
+    "test": "tsc && node --test test/exit-codes.test.js test/env-provenance.test.js",
     "deploy": "tsc && npm publish --access public --registry https://registry.npmjs.org/",
     "release:patch": "npm version patch -m \"chore: release %s\" && npm publish --access public",
     "release:minor": "npm version minor -m \"chore: release %s\" && npm publish --access public",
